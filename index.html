@@ -47,15 +47,18 @@ html,body{margin:0;height:100%;background:#0c0d14;color:#fff;font-family:system-
     wa=!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
   let ver='';try{ver=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim()}catch(_){}
   const binP=fetch('game.bin?v='+encodeURIComponent(ver)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Uint8Array(b));binP.catch(()=>{});
-  async function unlock(pw){let buf;try{buf=await binP}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');throw 0}
-    const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
+  /* un fichier chiffré (format WSC1) ouvert avec le mot de passe : null si ce n'est pas le bon */
+  async function decW(buf,pw){const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
     const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
     const k=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:200000},base,512));
     const hk=await crypto.subtle.importKey('raw',k.slice(32),{name:'HMAC',hash:'SHA-256'},false,['verify']);
     const signed=new Uint8Array(iv.length+ct.length);signed.set(iv);signed.set(ct,iv.length);
     if(!await crypto.subtle.verify('HMAC',hk,mac,signed))return null;
     const ak=await crypto.subtle.importKey('raw',k.slice(0,32),{name:'AES-CBC'},false,['decrypt']);
-    const gz=await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct);
+    return await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct)}
+  async function unlock(pw){let buf;try{buf=await binP}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');throw 0}
+    const gz=await decW(buf,pw);if(!gz)return null;
+    window.__wsDec=b=>decW(b,pw).then(r=>{if(!r)throw 0;return r});   /* le jeu ouvre ainsi ses fichiers chiffrés à part (décors du boulevard) */
     return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
   const start=h=>{document.open();document.write(h);document.close()};
   const prfOf=c=>{const x=(c&&c.getClientExtensionResults&&c.getClientExtensionResults())||{},p=x.prf&&x.prf.results&&x.prf.results.first;return {p:p?new Uint8Array(p):null,on:!!(x.prf&&x.prf.enabled)}};
