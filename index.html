@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Wheeling Scooter</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wheeling">
+<meta name="theme-color" content="#0c0d14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#0c0d14;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#box{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
+#box img{width:84px;height:84px;border-radius:20px}
+#box b{font:800 22px/1.2 system-ui,-apple-system,sans-serif}
+#f{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#f[hidden]{display:none}
+#pw{font-size:18px;padding:12px 14px;border-radius:12px;border:1px solid #3a3d4d;background:#181a24;color:#fff;width:min(260px,70vw)}
+#f button{font:700 18px system-ui,-apple-system,sans-serif;padding:12px 26px;border:0;border-radius:12px;background:#ff6a00;color:#fff}
+#msg{opacity:.8;min-height:1.4em;max-width:340px;line-height:1.4}
+</style>
+</head>
+<body>
+<div id="box"><img src="icon-180.png" alt=""><b>Wheeling Scooter</b>
+<form id="f" hidden><input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe"><button type="submit">Entrer</button></form>
+<div id="msg" role="status">Chargement…</div></div>
+<script>
+// page d'entrée : le jeu est en ligne chiffré (AES-256, clé tirée du mot de passe) ; le mot de passe, tapé une fois, reste sur le téléphone
+(async function(){
+  const el=id=>document.getElementById(id),say=t=>{el('msg').textContent=t};
+  if(!window.crypto||!crypto.subtle||!window.DecompressionStream){say("Ce navigateur est trop ancien pour ouvrir le jeu : mets à jour ton iPhone.");return}
+  let ver='';try{ver=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim()}catch(_){}
+  let buf;try{const r=await fetch('game.bin?v='+encodeURIComponent(ver));if(!r.ok)throw 0;buf=new Uint8Array(await r.arrayBuffer())}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');return}
+  async function unlock(pw){
+    const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+    const k=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:200000},base,512));
+    const hk=await crypto.subtle.importKey('raw',k.slice(32),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+    const signed=new Uint8Array(iv.length+ct.length);signed.set(iv);signed.set(ct,iv.length);
+    if(!await crypto.subtle.verify('HMAC',hk,mac,signed))return null;
+    const ak=await crypto.subtle.importKey('raw',k.slice(0,32),{name:'AES-CBC'},false,['decrypt']);
+    const gz=await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct);
+    return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+  async function go(pw){say('Ouverture du jeu…');let h=null;try{h=await unlock(pw)}catch(_){}if(!h)return false;
+    try{localStorage.setItem('wh-pw',pw)}catch(_){}document.open();document.write(h);document.close();return true}
+  let saved='';try{saved=localStorage.getItem('wh-pw')||''}catch(_){}
+  if(saved&&await go(saved))return;
+  el('f').hidden=false;say(saved?'Le mot de passe a changé : tape le nouveau.':'Tape ton mot de passe (une seule fois sur ce téléphone).');
+  el('f').addEventListener('submit',async e=>{e.preventDefault();const pw=el('pw').value;if(!pw)return;el('f').hidden=true;
+    if(!await go(pw)){el('f').hidden=false;el('pw').value='';say('Mot de passe incorrect.')}});
+})();
+</script>
+</body>
+</html>
