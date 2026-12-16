@@ -17,28 +17,39 @@
 html,body{margin:0;height:100%;background:#0c0d14;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 #box{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
 #box img{width:84px;height:84px;border-radius:20px}
-#box b{font:800 22px/1.2 system-ui,-apple-system,sans-serif}
-#f{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-#f[hidden]{display:none}
+#box>b{font:800 22px/1.2 system-ui,-apple-system,sans-serif}
+#f,#act,#fid,#alt{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#f[hidden],#act[hidden],#fid[hidden],#alt[hidden]{display:none}
 #pw{font-size:18px;padding:12px 14px;border-radius:12px;border:1px solid #3a3d4d;background:#181a24;color:#fff;width:min(260px,70vw)}
-#f button{font:700 18px system-ui,-apple-system,sans-serif;padding:12px 26px;border:0;border-radius:12px;background:#ff6a00;color:#fff}
+#box button{font:700 18px system-ui,-apple-system,sans-serif;padding:12px 26px;border:0;border-radius:12px;background:#ff6a00;color:#fff}
+#box button.sec{background:#232633}
+#box button.lnk{background:none;font-weight:600;font-size:16px;text-decoration:underline;opacity:.8;padding:6px 10px}
 #msg{opacity:.8;min-height:1.4em;max-width:340px;line-height:1.4}
 </style>
 </head>
 <body>
 <div id="box"><img src="icon-180.png" alt=""><b>Wheeling Scooter</b>
 <form id="f" hidden><input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe"><button type="submit">Entrer</button></form>
+<div id="act" hidden><button id="actOn" type="button">Activer Face ID</button><button id="actNo" type="button" class="sec">Plus tard</button></div>
+<div id="fid" hidden><button id="fidB" type="button">Ouvrir avec Face ID</button></div>
+<div id="alt" hidden><button id="altB" type="button" class="lnk">Utiliser le mot de passe</button></div>
 <div id="msg" role="status">Chargement…</div></div>
 <script>
-// page d'entrée : le jeu est en ligne chiffré (AES-256, clé tirée du mot de passe) ; le mot de passe, tapé une fois, reste sur le téléphone
+/* page d'entrée : le jeu est en ligne chiffré (AES-256, clé tirée du mot de passe).
+   Face ID : une clé d'accès enregistrée sur l'iPhone ; à chaque ouverture, Face ID donne une clé secrète (extension PRF) qui déchiffre le mot de passe gardé sur le téléphone.
+   Si l'iPhone ne sait pas donner cette clé, Face ID sert de verrou et le mot de passe reste gardé sur le téléphone. */
 (async function(){
-  const el=id=>document.getElementById(id),say=t=>{el('msg').textContent=t};
+  const el=id=>document.getElementById(id),say=t=>{el('msg').textContent=t},only=(...v)=>{for(const i of ['f','act','fid','alt'])el(i).hidden=!v.includes(i)};
   if(!window.crypto||!crypto.subtle||!window.DecompressionStream){say("Ce navigateur est trop ancien pour ouvrir le jeu : mets à jour ton iPhone.");return}
+  const enc=new TextEncoder(),SALT=enc.encode('wheeling-scooter/face-id/1'),
+    b64=u=>{let s='';for(const c of new Uint8Array(u))s+=String.fromCharCode(c);return btoa(s)},ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
+    LS={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}},del:k=>{try{localStorage.removeItem(k)}catch(_){}}},
+    wa=!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
   let ver='';try{ver=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim()}catch(_){}
-  let buf;try{const r=await fetch('game.bin?v='+encodeURIComponent(ver));if(!r.ok)throw 0;buf=new Uint8Array(await r.arrayBuffer())}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');return}
-  async function unlock(pw){
+  const binP=fetch('game.bin?v='+encodeURIComponent(ver)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Uint8Array(b));binP.catch(()=>{});
+  async function unlock(pw){let buf;try{buf=await binP}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');throw 0}
     const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
-    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+    const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
     const k=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:200000},base,512));
     const hk=await crypto.subtle.importKey('raw',k.slice(32),{name:'HMAC',hash:'SHA-256'},false,['verify']);
     const signed=new Uint8Array(iv.length+ct.length);signed.set(iv);signed.set(ct,iv.length);
@@ -46,13 +57,46 @@ html,body{margin:0;height:100%;background:#0c0d14;color:#fff;font-family:system-
     const ak=await crypto.subtle.importKey('raw',k.slice(0,32),{name:'AES-CBC'},false,['decrypt']);
     const gz=await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct);
     return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
-  async function go(pw){say('Ouverture du jeu…');let h=null;try{h=await unlock(pw)}catch(_){}if(!h)return false;
-    try{localStorage.setItem('wh-pw',pw)}catch(_){}document.open();document.write(h);document.close();return true}
-  let saved='';try{saved=localStorage.getItem('wh-pw')||''}catch(_){}
-  if(saved&&await go(saved))return;
-  el('f').hidden=false;say(saved?'Le mot de passe a changé : tape le nouveau.':'Tape ton mot de passe (une seule fois sur ce téléphone).');
-  el('f').addEventListener('submit',async e=>{e.preventDefault();const pw=el('pw').value;if(!pw)return;el('f').hidden=true;
-    if(!await go(pw)){el('f').hidden=false;el('pw').value='';say('Mot de passe incorrect.')}});
+  const start=h=>{document.open();document.write(h);document.close()};
+  const prfOf=c=>{const x=(c&&c.getClientExtensionResults&&c.getClientExtensionResults())||{},p=x.prf&&x.prf.results&&x.prf.results.first;return {p:p?new Uint8Array(p):null,on:!!(x.prf&&x.prf.enabled)}};
+  async function fidGet(id){const c=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,allowCredentials:[{type:'public-key',id:ub(id)}],
+    userVerification:'required',timeout:120000,extensions:{prf:{eval:{first:SALT}}}}});return prfOf(c).p}
+  const aes=p=>crypto.subtle.importKey('raw',p.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
+  async function seal(id,p,pw){if(p){const k=await aes(p),iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(pw));
+      LS.set('wh-fid',JSON.stringify({id,m:'prf',iv:b64(iv),ct:b64(ct)}));LS.del('wh-pw')}
+    else{LS.set('wh-fid',JSON.stringify({id,m:'gate'}));LS.set('wh-pw',pw)}}
+  /* première activation : la clé d'accès est créée (Face ID), puis lue une fois pour sceller le mot de passe */
+  function offer(pw,h){only('act');say('Protège le jeu avec Face ID : il sera demandé à chaque ouverture.');
+    el('actNo').onclick=()=>{LS.set('wh-pw',pw);start(h)};
+    el('actOn').onclick=async()=>{only();say('Face ID…');let id,r;
+      try{const c=await navigator.credentials.create({publicKey:{rp:{name:'Wheeling Scooter',id:location.hostname},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'Wheeling Scooter',displayName:'Wheeling Scooter'},
+          challenge:crypto.getRandomValues(new Uint8Array(32)),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+          authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},timeout:120000,extensions:{prf:{eval:{first:SALT}}}}});
+        id=b64(c.rawId);r=prfOf(c)}
+      catch(_){only('act');say("Face ID n'a pas été activé. Réessaie, ou touche « Plus tard ».");return}
+      if(r.p||!r.on){await seal(id,r.p,pw);start(h);return}
+      try{await seal(id,await fidGet(id),pw);start(h)}
+      catch(_){only('fid');say('Encore une fois Face ID pour terminer.');
+        el('fidB').onclick=async()=>{only();say('Face ID…');let p=null;try{p=await fidGet(id)}catch(_){}await seal(id,p,pw);start(h)}}}}
+  async function withPw(pw,typed){say('Ouverture du jeu…');let h=null;try{h=await unlock(pw)}catch(_){return false}if(!h)return false;
+    const F=JSON.parse(LS.get('wh-fid')||'null');let pf=false;
+    if(wa&&(!F||typed)){try{pf=await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch(_){}}
+    if(pf){offer(pw,h);return true}
+    if(!F)LS.set('wh-pw',pw);start(h);return true}
+  function form(t){only('f');say(t)}
+  el('f').addEventListener('submit',async e=>{e.preventDefault();const pw=el('pw').value;if(!pw)return;only();say('Ouverture du jeu…');
+    if(!await withPw(pw,true)){el('pw').value='';form('Mot de passe incorrect.')}});
+  el('altB').onclick=()=>form('Tape ton mot de passe.');
+  const F=JSON.parse(LS.get('wh-fid')||'null');
+  async function tryFid(){only();say('Face ID…');let pw=null;
+    try{if(F.m==='prf'){const p=await fidGet(F.id);if(p){const k=await aes(p);pw=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(F.iv)},k,ub(F.ct)))}}
+      else{await fidGet(F.id);pw=LS.get('wh-pw')}}
+    catch(_){el('fidB').onclick=tryFid;only('fid','alt');say('Touche le bouton pour ouvrir le jeu avec Face ID.');return}
+    if(pw&&await withPw(pw,false))return;form('Tape ton mot de passe.')}
+  if(F&&wa){await tryFid();return}
+  const saved=LS.get('wh-pw');
+  if(saved&&await withPw(saved,false))return;
+  form(saved?'Le mot de passe a changé : tape le nouveau.':'Tape ton mot de passe (une seule fois sur ce téléphone).');
 })();
 </script>
 </body>
