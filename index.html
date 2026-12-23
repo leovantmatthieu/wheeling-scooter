@@ -25,6 +25,24 @@ html,body{margin:0;height:100%;background:#0c0d14;color:#fff;font-family:system-
 #box button.sec{background:#232633}
 #box button.lnk{background:none;font-weight:600;font-size:16px;text-decoration:underline;opacity:.8;padding:6px 10px}
 #msg{opacity:.8;min-height:1.4em;max-width:340px;line-height:1.4}
+/* photo de fond (23/12, version A) : notre pilote en wheeling sur le Boulevard de nuit, à droite ; la page d'ouverture à gauche sur un voile sombre */
+body{background:#0c0d14 url(ouverture.jpg) 68% 50%/cover no-repeat;font-family:"DIN Alternate",Bahnschrift,system-ui,-apple-system,sans-serif}
+body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,rgba(8,9,14,.86) 0%,rgba(8,9,14,.6) 30%,rgba(8,9,14,.12) 56%,rgba(8,9,14,0) 70%),linear-gradient(0deg,rgba(8,9,14,.5) 0%,rgba(8,9,14,0) 35%)}
+#box{right:auto;width:min(46vw,360px);gap:10px;padding-left:max(20px,env(safe-area-inset-left))}
+#box img{width:64px;height:64px;border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+#box>b{font:700 24px/1.1 "DIN Alternate",Bahnschrift,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#box button{font:700 16px "DIN Alternate",Bahnschrift,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;background:linear-gradient(#e4ff86,#8fd000);color:#0e1800;box-shadow:0 6px 18px rgba(143,208,0,.35)}
+#box button.sec{background:rgba(20,22,32,.72);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+#box button.lnk{background:none;box-shadow:none;color:#fff;text-transform:none;letter-spacing:0;font-size:15px}
+#pw{background:rgba(16,18,26,.78);border-color:rgba(255,255,255,.25);width:min(200px,40vw)}
+#msg{opacity:.9;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+/* téléphone tenu en hauteur : la photo en haut, la page d'ouverture en dessous */
+@media (orientation:portrait){
+  body{background:#0c0d14 url(ouverture.jpg) 95% 0/auto 50vh no-repeat}
+  body::before{background:linear-gradient(180deg,rgba(12,13,20,0) 0%,rgba(12,13,20,0) 32vh,rgba(12,13,20,.92) 47vh,#0c0d14 50vh)}
+  #box{top:auto;width:auto;right:0;min-height:52vh;justify-content:flex-start;padding:0 20px max(28px,env(safe-area-inset-bottom))}
+  #pw{width:min(260px,70vw)}
+}
 </style>
 </head>
 <body>
