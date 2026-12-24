@@ -36,6 +36,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
 #box button.lnk{background:none;box-shadow:none;color:#fff;text-transform:none;letter-spacing:0;font-size:15px}
 #pw{background:rgba(16,18,26,.78);border-color:rgba(255,255,255,.25);width:min(200px,40vw)}
 #msg{opacity:.9;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+#bb{margin:0;max-width:300px;font-size:12.5px;line-height:1.35;opacity:.75;text-shadow:0 1px 6px rgba(0,0,0,.7)}#bb[hidden]{display:none}
 /* téléphone tenu en hauteur : la photo en haut, la page d'ouverture en dessous */
 @media (orientation:portrait){
   body{background:#0c0d14 url(ouverture.jpg) 95% 0/auto 50vh no-repeat}
@@ -51,7 +52,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
 <div id="act" hidden><button id="actOn" type="button">Activer Face ID</button><button id="actNo" type="button" class="sec">Plus tard</button></div>
 <div id="fid" hidden><button id="fidB" type="button">Ouvrir avec Face ID</button></div>
 <div id="alt" hidden><button id="altB" type="button" class="lnk">Utiliser le mot de passe</button></div>
-<div id="msg" role="status">Chargement…</div></div>
+<div id="msg" role="status">Chargement…</div><p id="bb" hidden></p></div>
 <script>
 /* page d'entrée : le jeu est en ligne chiffré (AES-256, clé tirée du mot de passe).
    Face ID : une clé d'accès enregistrée sur l'iPhone ; à chaque ouverture, Face ID donne une clé secrète (extension PRF) qui déchiffre le mot de passe gardé sur le téléphone.
@@ -63,8 +64,11 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
     b64=u=>{let s='';for(const c of new Uint8Array(u))s+=String.fromCharCode(c);return btoa(s)},ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),
     LS={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}},del:k=>{try{localStorage.removeItem(k)}catch(_){}}},
     wa=!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
+  /* boîte noire : si la dernière partie s'est coupée net, on le dit (l'heure, où, au bout de combien de temps) ; rien ne sort du téléphone */
+  try{const B=JSON.parse(LS.get('wheeling-bb')||'null');if(B&&B.f===0&&Date.now()-B.t<864e5){const d=new Date(B.t),u={play:'balade',drag:'Drag',garage:'garage',atelier:'atelier',banc:'banc',pause:'pause',equip:'atelier',over:'fin de balade'}[B.u]||B.u;
+    el('bb').textContent='Dernière partie coupée à '+d.getHours()+' h '+String(d.getMinutes()).padStart(2,'0')+' : '+u+(B.k?', '+B.k:'')+', après '+(B.d<90?B.d+' s':Math.round(B.d/60)+' min')+(B.g?', image coupée '+B.g+' fois':'')+(B.e?', '+B.e+' erreur'+(B.e>1?'s':'')+' ('+B.m+')':'')+'.';el('bb').hidden=false;B.f=2;LS.set('wheeling-bb',JSON.stringify(B))}}catch(_){}
   let ver='';try{ver=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim()}catch(_){}
-  const binP=fetch('game.bin?v='+encodeURIComponent(ver)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Uint8Array(b));binP.catch(()=>{});
+  let binP=fetch('game.bin?v='+encodeURIComponent(ver)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Uint8Array(b));binP.catch(()=>{});
   /* un fichier chiffré (format WSC1) ouvert avec le mot de passe : null si ce n'est pas le bon */
   async function decW(buf,pw){const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
     const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
@@ -75,9 +79,9 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
     const ak=await crypto.subtle.importKey('raw',k.slice(0,32),{name:'AES-CBC'},false,['decrypt']);
     return await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct)}
   async function unlock(pw){let buf;try{buf=await binP}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');throw 0}
-    const gz=await decW(buf,pw);if(!gz)return null;
+    let gz=await decW(buf,pw);if(!gz)return null;const bl=new Blob([gz]);binP=buf=gz=null;   /* le fichier chiffré et ses copies ne restent pas en mémoire pendant la partie */
     window.__wsDec=b=>decW(b,pw).then(r=>{if(!r)throw 0;return r});   /* le jeu ouvre ainsi ses fichiers chiffrés à part (décors du boulevard) */
-    return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+    return await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).text()}
   const start=h=>{document.open();document.write(h);document.close()};
   const prfOf=c=>{const x=(c&&c.getClientExtensionResults&&c.getClientExtensionResults())||{},p=x.prf&&x.prf.results&&x.prf.results.first;return {p:p?new Uint8Array(p):null,on:!!(x.prf&&x.prf.enabled)}};
   async function fidGet(id){const c=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,allowCredentials:[{type:'public-key',id:ub(id)}],
