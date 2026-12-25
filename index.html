@@ -38,12 +38,14 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
 #pw{background:rgba(16,18,26,.78);border-color:rgba(255,255,255,.25);width:min(200px,40vw)}
 #msg{opacity:.9;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 #bb{margin:0;max-width:300px;font-size:12.5px;line-height:1.35;opacity:.75;text-shadow:0 1px 6px rgba(0,0,0,.7)}#bb[hidden]{display:none}
+#vd{position:absolute;left:max(20px,env(safe-area-inset-left));right:20px;bottom:10px;margin:0;font-size:12.5px;letter-spacing:.03em;opacity:.7;text-shadow:0 1px 6px rgba(0,0,0,.7)}#vd[hidden]{display:none}#bb:not([hidden])+#vd{position:static}
 /* téléphone tenu en hauteur : la photo en haut, la page d'ouverture en dessous */
 @media (orientation:portrait){
   body{background:#0c0d14 url(ouverture.jpg) 95% 0/auto 50vh no-repeat}
   body::before{background:linear-gradient(180deg,rgba(12,13,20,0) 0%,rgba(12,13,20,0) 32vh,rgba(12,13,20,.92) 47vh,#0c0d14 50vh)}
   #box{top:auto;width:auto;right:0;min-height:52vh;justify-content:flex-start;padding:0 20px max(28px,env(safe-area-inset-bottom))}
   #pw{width:min(260px,70vw)}
+  #vd{position:static}
 }
 </style>
 </head>
@@ -53,7 +55,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
 <div id="act" hidden><button id="actOn" type="button">Activer Face ID</button><button id="actNo" type="button" class="sec">Plus tard</button></div>
 <div id="fid" hidden><button id="fidB" type="button">Ouvrir avec Face ID</button></div>
 <div id="alt" hidden><button id="altB" type="button" class="lnk">Utiliser le mot de passe</button></div>
-<div id="msg" role="status">Chargement…</div><p id="bb" hidden></p></div>
+<div id="msg" role="status">Chargement…</div><p id="bb" hidden></p><p id="vd" hidden></p></div>
 <script>
 /* page d'entrée : le jeu est en ligne chiffré (AES-256, clé tirée du mot de passe).
    Face ID : une clé d'accès enregistrée sur l'iPhone ; à chaque ouverture, Face ID donne une clé secrète (extension PRF) qui déchiffre le mot de passe gardé sur le téléphone.
@@ -68,8 +70,12 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
   /* boîte noire : si la dernière partie s'est coupée net, on le dit (l'heure, où, au bout de combien de temps) ; rien ne sort du téléphone */
   try{const B=JSON.parse(LS.get('wheeling-bb')||'null');if(B&&B.f===0&&Date.now()-B.t<864e5){const d=new Date(B.t),u={play:'balade',drag:'Drag',garage:'garage',atelier:'atelier',banc:'banc',pause:'pause',equip:'atelier',over:'fin de balade'}[B.u]||B.u;
     el('bb').textContent='Dernière partie coupée à '+d.getHours()+' h '+String(d.getMinutes()).padStart(2,'0')+' : '+u+(B.k?', '+B.k:'')+', après '+(B.d<90?B.d+' s':Math.round(B.d/60)+' min')+(B.g?', image coupée '+B.g+' fois':'')+(B.e?', '+B.e+' erreur'+(B.e>1?'s':'')+' ('+B.m+')':'')+'.';el('bb').hidden=false;B.f=2;LS.set('wheeling-bb',JSON.stringify(B))}}catch(_){}
-  let ver='';try{ver=(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim()}catch(_){}
-  let binP=fetch('game.bin?v='+encodeURIComponent(ver)).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Uint8Array(b));binP.catch(()=>{});
+  /* un fichier de jeu par version : les serveurs de GitHub peuvent redonner une ancienne copie pendant 10 min sous le même nom, jamais sous un nom neuf.
+     on prend la plus récente entre version.txt et celle annoncée par le jeu lui-même (?v=…) ; en dernier recours, game.bin. Sa date s'affiche ici. */
+  const okv=s=>{s=(s||'').trim();return /^\d{9,}-[\w-]+$/.test(s)?s:''};let ver='';try{ver=okv(await (await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text())}catch(_){}
+  const cand=[...new Set([ver,okv(new URLSearchParams(location.search).get('v'))])].filter(Boolean).sort((a,b)=>parseInt(b)-parseInt(a));
+  const vdate=v=>{const d=new Date(parseInt(v)*1000),z=n=>String(n).padStart(2,'0');el('vd').textContent=v?'Version du '+z(d.getDate())+'/'+z(d.getMonth()+1)+' à '+d.getHours()+' h '+z(d.getMinutes()):'';el('vd').hidden=!v};
+  let binP=(async()=>{for(const c of [...cand,'']){try{const r=await fetch(c?'game-'+c+'.bin':'game.bin');if(!r.ok)continue;vdate(c);return new Uint8Array(await r.arrayBuffer())}catch(_){}}throw 0})();binP.catch(()=>{});
   /* un fichier chiffré (format WSC1) ouvert avec le mot de passe : null si ce n'est pas le bon */
   async function decW(buf,pw){const salt=buf.slice(4,20),iv=buf.slice(20,36),mac=buf.slice(36,68),ct=buf.subarray(68);
     const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
@@ -79,7 +85,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
     if(!await crypto.subtle.verify('HMAC',hk,mac,signed))return null;
     const ak=await crypto.subtle.importKey('raw',k.slice(0,32),{name:'AES-CBC'},false,['decrypt']);
     return await crypto.subtle.decrypt({name:'AES-CBC',iv},ak,ct)}
-  async function unlock(pw){let buf;try{buf=await binP}catch(_){say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');throw 0}
+  let dead=false;async function unlock(pw){let buf;try{buf=await binP}catch(_){dead=true;throw 0}
     let gz=await decW(buf,pw);if(!gz)return null;const bl=new Blob([gz]);binP=buf=gz=null;   /* le fichier chiffré et ses copies ne restent pas en mémoire pendant la partie */
     window.__wsDec=b=>decW(b,pw).then(r=>{if(!r)throw 0;return r});   /* le jeu ouvre ainsi ses fichiers chiffrés à part (décors du boulevard) */
     return await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).text()}
@@ -109,7 +115,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
     if(wa&&(!F||typed)){try{pf=await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch(_){}}
     if(pf){offer(pw,h);return true}
     if(!F)LS.set('wh-pw',pw);start(h);return true}
-  function form(t){only('f');say(t)}
+  function form(t){if(dead){only();say('Chargement impossible : vérifie ta connexion, puis rouvre le jeu.');return}only('f');say(t)}   /* pas de fichier du jeu : ce n'est pas le mot de passe */
   el('f').addEventListener('submit',async e=>{e.preventDefault();const pw=el('pw').value;if(!pw)return;only();say('Ouverture du jeu…');
     if(!await withPw(pw,true)){el('pw').value='';form('Mot de passe incorrect.')}});
   el('altB').onclick=()=>form('Tape ton mot de passe.');
