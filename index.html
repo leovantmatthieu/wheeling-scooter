@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Wheeling Scooter</title>
+<title>Weelking</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Wheeling">
+<meta name="apple-mobile-web-app-title" content="Weelking">
 <meta name="theme-color" content="#0c0d14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -30,6 +30,7 @@ body{background:#0c0d14 url(ouverture.jpg) 68% 50%/cover no-repeat;font-family:"
 body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,rgba(8,9,14,.86) 0%,rgba(8,9,14,.6) 30%,rgba(8,9,14,.12) 56%,rgba(8,9,14,0) 70%),linear-gradient(0deg,rgba(8,9,14,.5) 0%,rgba(8,9,14,0) 35%)}
 #box{right:auto;width:min(46vw,360px);gap:10px;padding-left:max(20px,env(safe-area-inset-left))}
 #box img{width:64px;height:64px;border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+#box>svg{display:block;width:min(100%,290px);height:auto;margin:6px 0 4px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
 #box>b{font:700 24px/1.1 "DIN Alternate",Bahnschrift,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 #box button{font:700 16px "DIN Alternate",Bahnschrift,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;background:linear-gradient(#e4ff86,#8fd000);color:#0e1800;box-shadow:0 6px 18px rgba(143,208,0,.35)}
 #box button.sec{background:rgba(20,22,32,.72);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
@@ -47,7 +48,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
 </style>
 </head>
 <body>
-<div id="box"><img src="icon-180.png" alt=""><b>Wheeling Scooter</b>
+<div id="box"><img src="icon-180.png" alt=""><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 631.3 100" role="img" aria-label="Weelking" ><path fill="#fff" d="M21.3 0L43.3 0L41.7 64L63.7 12L79.7 12L79.7 64L105.3 0L127.3 0L85 100L62 100L62.4 56L44 100L21 100ZM136.3 0L196.3 0L192 20L154 20L149.8 40L180.8 40L176.7 59L145.7 59L141.3 80L179.3 80L175 100L115 100ZM205.3 0L265.3 0L261 20L223 20L218.8 40L249.8 40L245.7 59L214.7 59L210.3 80L248.3 80L244 100L184 100ZM274.3 0L296.3 0L279.3 80L314.3 80L310 100L253 100Z"/><path fill="#c6ff1a" d="M340.3 0L362.3 0L354.4 37L386.3 0L413.3 0L372.5 46L394 100L367 100L354.2 66L346.3 75L341 100L319 100ZM425.3 42L447.3 42L435 100L413 100ZM475.3 0L499.3 0L515.1 57L527.3 0L549.3 0L528 100L504 100L488.1 43L476 100L454 100ZM572.3 0L631.3 0L627 20L581 20L574.9 25L564.3 75L568.3 80L592.3 80L596.1 62L582.1 62L585.9 44L621.9 44L610 100L551 100L540 86L555.3 14ZM418.2 33L419.8 7L430.2 19L445.3 0L452.2 19L467.8 7L458.2 33Z"/></svg>
 <form id="f" hidden><input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe"><button type="submit">Entrer</button></form>
 <div id="act" hidden><button id="actOn" type="button">Activer Face ID</button><button id="actNo" type="button" class="sec">Plus tard</button></div>
 <div id="fid" hidden><button id="fidB" type="button">Ouvrir avec Face ID</button></div>
@@ -94,7 +95,7 @@ body::before{content:'';position:fixed;inset:0;background:linear-gradient(90deg,
   function offer(pw,h){only('act');say('Protège le jeu avec Face ID : il sera demandé à chaque ouverture.');
     el('actNo').onclick=()=>{LS.set('wh-pw',pw);start(h)};
     el('actOn').onclick=async()=>{only();say('Face ID…');let id,r;
-      try{const c=await navigator.credentials.create({publicKey:{rp:{name:'Wheeling Scooter',id:location.hostname},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'Wheeling Scooter',displayName:'Wheeling Scooter'},
+      try{const c=await navigator.credentials.create({publicKey:{rp:{name:'Weelking',id:location.hostname},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'Weelking',displayName:'Weelking'},
           challenge:crypto.getRandomValues(new Uint8Array(32)),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
           authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},timeout:120000,extensions:{prf:{eval:{first:SALT}}}}});
         id=b64(c.rawId);r=prfOf(c)}
